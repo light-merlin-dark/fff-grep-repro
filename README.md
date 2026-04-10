@@ -2,7 +2,7 @@
 
 Minimal, public-safe repro for validating raw `fff-mcp` grep behavior against native `grep`.
 
-This repo is intentionally independent of NCR. It talks to `fff-mcp` directly over JSON-RPC so the results reflect MCP tool behavior, not a wrapper.
+This repo talks to `fff-mcp` directly over JSON-RPC so the results reflect MCP tool behavior, not any shell wrapper.
 
 ## Cases
 
@@ -28,3 +28,4 @@ node scripts/run-repro.mjs
 ```
 
 The script prints native counts, raw MCP counts, and any files returned outside the requested base path.
+It also prints the exact native lines missing from raw `fff-mcp` output for each case.

@@ -9,13 +9,34 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FFF_BIN = process.env.FFF_MCP_BIN || "fff-mcp";
 const QUERY = ["FFFREPRO", "MARKER"].join("_");
 
-function nativeCount(targetPath, query = QUERY) {
+function nativeLines(targetPath, query = QUERY) {
   const result = spawnSync("grep", ["-R", "-n", "--fixed-strings", query, targetPath], {
     encoding: "utf8",
   });
 
   if (result.error) throw result.error;
-  return String(result.stdout || "").split("\n").filter(Boolean).length;
+  return String(result.stdout || "").split("\n").filter(Boolean);
+}
+
+function normalizeNativeLines(lines, repoRoot) {
+  return lines.map((line) => {
+    const idx1 = line.indexOf(":");
+    const idx2 = line.indexOf(":", idx1 + 1);
+    if (idx1 === -1 || idx2 === -1) return line;
+    const file = line.slice(0, idx1);
+    const lineNumber = line.slice(idx1 + 1, idx2);
+    const text = line.slice(idx2 + 1);
+    return `${path.relative(repoRoot, file)}:${lineNumber}:${text}`;
+  });
+}
+
+function formatFffMatch(match) {
+  return `${match.file}:${match.line}:${match.text}`;
+}
+
+function difference(left, right) {
+  const rightSet = new Set(right);
+  return left.filter((entry) => !rightSet.has(entry));
 }
 
 function isWithinBase(basePath, relativeFile, repoRoot) {
@@ -87,16 +108,20 @@ async function runSingleFileCase() {
   const basePath = path.join(repoRoot, "src");
 
   try {
-    const native = nativeCount(basePath);
+    const native = nativeLines(basePath);
     const raw = await probe(basePath);
     const files = [...new Set(raw.matches.map((match) => match.file))];
+    const nativeNormalized = normalizeNativeLines(native, repoRoot).sort();
+    const fffLines = raw.matches.map(formatFffMatch).sort();
+    const missing = difference(nativeNormalized, fffLines);
 
     return {
       temp_repo: repoRoot,
       base_path: "src",
-      native_count: native,
+      native_count: native.length,
       fff_total_count: raw.matches.length,
       fff_files: files,
+      missing_native_lines: missing,
       fff_cursors_seen: raw.pages.filter((page) => page.cursor).length,
     };
   } finally {
@@ -109,7 +134,7 @@ async function runPathScopeCase() {
   const basePath = path.join(repoRoot, "apps", "api", "src");
 
   try {
-    const native = nativeCount(basePath);
+    const native = nativeLines(basePath);
     const raw = await probe(basePath);
     const withinBase = raw.matches.filter((match) => isWithinBase(basePath, match.file, repoRoot));
     const outsideBaseFiles = [...new Set(
@@ -117,13 +142,17 @@ async function runPathScopeCase() {
         .filter((match) => !isWithinBase(basePath, match.file, repoRoot))
         .map((match) => match.file),
     )];
+    const nativeNormalized = normalizeNativeLines(native, repoRoot).sort();
+    const withinBaseLines = withinBase.map(formatFffMatch).sort();
+    const missing = difference(nativeNormalized, withinBaseLines);
 
     return {
       temp_repo: repoRoot,
       base_path: "apps/api/src",
-      native_count: native,
+      native_count: native.length,
       fff_total_count: raw.matches.length,
       fff_count_within_base: withinBase.length,
+      missing_native_lines_within_base: missing,
       fff_outside_base_files: outsideBaseFiles,
       fff_cursors_seen: raw.pages.filter((page) => page.cursor).length,
     };
