@@ -1,0 +1,8 @@
+{
+  "name": "fff-grep-repro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "repro": "node scripts/run-repro.mjs"
+  }
+}
